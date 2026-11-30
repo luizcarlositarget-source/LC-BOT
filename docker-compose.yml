@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lcbot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-lcbot}
+      POSTGRES_DB: lcbot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgres://lcbot:${DB_PASSWORD:-lcbot}@db:5432/lcbot
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no arquivo .env}
+      FRONTEND_URL: ${PUBLIC_URL:-http://localhost:3001}
+      SESSIONS_DIR: /data/sessions
+      UPLOADS_DIR: /data/uploads
+      ENABLE_SIMULATOR: "false"
+    volumes:
+      - appdata:/data
+
+volumes:
+  pgdata:
+  appdata:

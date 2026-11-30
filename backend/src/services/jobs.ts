@@ -1,0 +1,19 @@
+import { query } from '../lib/db';
+import { getSettings } from '../lib/settings';
+import { closeTicket } from './tickets';
+
+/** Encerra atendimentos sem atividade há mais de N minutos. */
+export async function closeInactiveTickets() {
+  const s = await getSettings();
+  const minutes = Number(s.inactivityMinutes || 0);
+  if (!minutes) return 0;
+  const rows = await query(`SELECT t.id FROM tickets t JOIN contacts c ON c.id = t.contact_id
+    WHERE t.status IN ('bot','pending','open') AND c.is_group = false
+      AND t.last_message_at < now() - ($1 || ' minutes')::interval`, [String(minutes)]);
+  for (const r of rows) await closeTicket(r.id, { reason: s.inactivityMessage });
+  return rows.length;
+}
+
+export function startJobs() {
+  setInterval(() => closeInactiveTickets().catch(e => console.error('job inatividade', e)), 60_000);
+}
