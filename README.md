@@ -43,6 +43,16 @@ curl -X POST localhost:3001/api/dev/simulate -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"number":"5585999990000","name":"Cliente","body":"Oi","whatsappId":1}'
 ```
 
+## Máquina dedicada (PC antigo, notebook ou Raspberry Pi), sem custo
+
+Instale Ubuntu Server (ou Raspberry Pi OS 64 bits), coloque esta pasta na máquina e rode:
+
+```bash
+sudo bash scripts/instalar-linux.sh
+```
+
+O script instala o Docker, gera senhas, impede a máquina de dormir e sobe o sistema em `http://IP-DA-MAQUINA:3001`.
+
 ## Colocar no servidor (VPS)
 
 ```bash
