@@ -7,7 +7,8 @@ import Modal from './Modal';
 
 interface QuickReply { id: number; shortcut: string; content: string }
 
-const ACK = ['enviando', 'enviada', 'entregue', 'lida', 'ouvida'];
+const ACK: Record<number, string> = { [-2]: 'não foi entregue', [-1]: 'sai quando o WhatsApp voltar', 0: 'enviando', 1: 'enviando', 2: 'enviada', 3: 'entregue', 4: 'lida', 5: 'ouvida' };
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`; // randomUUID não existe em http na rede local
 
 function Media({ m }: { m: Message }) {
   if (!m.media_url) return null;
@@ -33,28 +34,45 @@ export default function ChatPanel({ ticketId, infoOpen, onBack, onToggleInfo }: 
   const [history, setHistory] = useState(false);
   const [err, setErr] = useState('');
   const [sending, setSending] = useState(false);
+  const [gone, setGone] = useState(false);
+  // Repetir o mesmo envio depois de uma queda usa o mesmo id e não duplica; mudar o texto troca o id
+  const sendId = useRef(newId());
+  useEffect(() => { sendId.current = newId(); }, [text, file]);
   const end = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    api<Ticket>(`/tickets/${ticketId}`).then(setTicket).catch(e => setErr(e.message));
+    const load = () => api<Ticket>(`/tickets/${ticketId}`).then(setTicket).catch(e => setErr(e.message));
+    load();
     api<QuickReply[]>('/quick-replies').then(setReplies);
     api(`/tickets/${ticketId}/read`, { body: {} }).catch(() => undefined);
     const s = getSocket();
-    s.emit('ticket:join', ticketId);
     const onMsg = (m: Message) => {
       if (m.ticket_id !== ticketId) return;
       setMsgs(prev => prev.some(x => x.id === m.id) ? prev : [...prev, m]);
       if (m.sender === 'contact') api(`/tickets/${ticketId}/read`, { body: {} }).catch(() => undefined);
     };
-    const onTicket = (t: Ticket) => { if (t.id === ticketId) setTicket(t); };
+    const onTicket = (t: Ticket) => { if (t.id === ticketId) { setTicket(t); setGone(false); } };
     const onAck = (a: { id: number; ack: number }) => setMsgs(prev => prev.map(m => m.id === a.id ? { ...m, ack: a.ack } : m));
+    const onGone = (t: { id: number }) => { if (t.id === ticketId) setGone(true); };
+    s.on('connect', load); s.on('ticket:gone', onGone);
     s.on('message:new', onMsg); s.on('ticket:update', onTicket); s.on('message:ack', onAck);
-    return () => { s.emit('ticket:leave', ticketId); s.off('message:new', onMsg); s.off('ticket:update', onTicket); s.off('message:ack', onAck); };
+    return () => { s.off('connect', load); s.off('ticket:gone', onGone); s.off('message:new', onMsg); s.off('ticket:update', onTicket); s.off('message:ack', onAck); };
   }, [ticketId]);
 
-  useEffect(() => { api<Message[]>(`/tickets/${ticketId}/messages${history ? '?history=true' : ''}`).then(setMsgs); }, [ticketId, history]);
+  useEffect(() => {
+    let live = true;
+    const load = () => api<Message[]>(`/tickets/${ticketId}/messages${history ? '?history=true' : ''}`).then(list => {
+      if (!live) return;
+      // O que chegou pelo tempo real enquanto a lista vinha não pode sumir
+      setMsgs(prev => { const last = list[list.length - 1]?.id ?? 0; return [...list, ...prev.filter(m => m.ticket_id === ticketId && m.id > last)]; });
+    }).catch(e => { if (live) setErr(e.message); });
+    load();
+    const s = getSocket();
+    s.on('connect', load); // a internet caiu e voltou: busca o que chegou nesse meio-tempo
+    return () => { live = false; s.off('connect', load); };
+  }, [ticketId, history]);
   useEffect(() => { const b = boxRef.current; if (b) { b.style.height = 'auto'; b.style.height = `${Math.min(b.scrollHeight, 160)}px`; } }, [text]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
 
@@ -77,11 +95,13 @@ export default function ChatPanel({ ticketId, infoOpen, onBack, onToggleInfo }: 
       const fd = new FormData();
       fd.append('body', text);
       if (file) fd.append('file', file);
+      fd.append('clientId', sendId.current);
       await api(`/tickets/${ticketId}/messages`, { form: fd });
       setText(''); setFile(null);
     } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
 
+  if (gone) return <section className="chat blank"><div className="empty"><Icon name="swap" size={40} /><p>Esta conversa passou para outro setor.</p><button className="btn" onClick={onBack}>Voltar para a fila</button></div></section>;
   if (!ticket) return <section className="chat"><div className="empty">{err || 'Carregando…'}</div></section>;
 
   const mine = ticket.user?.id === user!.id;

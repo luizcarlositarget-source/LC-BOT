@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { brandingSchema, packSchema, parseOrFail, readPackFile } from '../src/services/company';
 
-test('personalização da Itarget é válida e as respostas apontam para setores existentes', () => {
-  const p = readPackFile('itarget');
-  assert.equal(p.marca.companyName, 'Itarget Tecnologia');
+test('personalização modelo é válida, sem marca de empresa, e as respostas apontam para setores existentes', () => {
+  const p = readPackFile('modelo');
+  assert.equal(p.marca.companyName, null);
   const setores = p.setores.map(s => s.name);
   for (const r of p.respostas) if (r.setor) assert.ok(setores.includes(r.setor), r.shortcut);
 });

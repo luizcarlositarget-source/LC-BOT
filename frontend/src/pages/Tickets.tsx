@@ -30,7 +30,7 @@ function beep() {
     const ctx = new AudioContext();
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.frequency.value = 880; g.gain.value = 0.08;
-    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.15);
+    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.15); o.onended = () => ctx.close();
   } catch { /* ignore */ }
 }
 
@@ -83,18 +83,18 @@ export default function Tickets() {
   useEffect(() => {
     const s = getSocket();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => refresh.current(), 250); };
-    const onMsg = (m: { ticket_id: number; sender: string; body: string }) => {
-      soon();
-      if (m.sender === 'contact' && m.ticket_id !== activeRef.current) {
-        if (sound) beep();
-        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Nova mensagem', { body: m.body.slice(0, 80) });
-      }
+    // No máximo uma atualização por segundo, sem adiar quando há muito movimento
+    const soon = () => { timer ??= setTimeout(() => { timer = undefined; refresh.current(); }, 700 + Math.random() * 500); };
+    const onAlert = (a: { id: number; name: string; body: string }) => {
+      if (a.id === activeRef.current && !document.hidden) return;
+      if (sound) beep();
+      if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.name, { body: a.body });
     };
-    s.on('ticket:update', soon);
-    s.on('message:new', onMsg);
+    s.on('connect', soon);
+    s.on('ticket:changed', soon);
+    s.on('ticket:alert', onAlert);
     const tick = setInterval(soon, 30_000); // os minutos de espera andam sozinhos
-    return () => { s.off('ticket:update', soon); s.off('message:new', onMsg); clearInterval(tick); clearTimeout(timer); };
+    return () => { s.off('connect', soon); s.off('ticket:changed', soon); s.off('ticket:alert', onAlert); clearInterval(tick); clearTimeout(timer); };
   }, [sound]);
 
   const change = (v: View) => { setView(v); setTickets(null); setNote(''); };

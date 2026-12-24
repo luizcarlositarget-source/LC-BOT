@@ -5,8 +5,9 @@ import http from 'http';
 import path from 'path';
 import { requireAuth } from './lib/auth';
 import { config } from './lib/config';
-import { migrate } from './lib/db';
+import { migrate, pool, query } from './lib/db';
 import { HttpError } from './lib/http';
+import { idle } from './lib/serial';
 import { initSocket } from './lib/socket';
 import authRoutes from './routes/auth';
 import botRoutes from './routes/bot';
@@ -18,7 +19,7 @@ import liveRoutes from './routes/live';
 import ticketRoutes from './routes/tickets';
 import whatsappRoutes from './routes/whatsapps';
 import { startJobs } from './services/jobs';
-import { restoreSessions } from './services/whatsapp';
+import { restoreSessions, stopSessions } from './services/whatsapp';
 
 export function buildApp() {
   const app = express();
@@ -53,12 +54,26 @@ export function buildApp() {
 }
 
 async function main() {
+  // Um erro isolado não pode derrubar o atendimento de todos
+  process.on('unhandledRejection', e => console.error('erro não tratado', e));
   await migrate();
+  await query('UPDATE users SET online=false'); // quem estiver com a tela aberta reconecta sozinho
   const server = http.createServer(buildApp());
   initSocket(server);
   server.listen(config.port, () => console.log(`LC BOT backend em http://localhost:${config.port}`));
   startJobs();
   restoreSessions().catch(e => console.error('restaurar sessões', e));
+
+  // Ao desligar ou atualizar, termina de gravar o que já chegou
+  const stop = async () => {
+    stopSessions();
+    server.close();
+    await Promise.race([idle(), new Promise(r => setTimeout(r, 7000))]);
+    await pool.end().catch(() => undefined);
+    process.exit(0);
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
 }
 
 if (require.main === module) main();

@@ -12,6 +12,8 @@ Central de atendimento por WhatsApp em que o robô recolhe as informações, a f
 - **Ao vivo**: quem está esperando, tempo até a primeira resposta por setor, carga de cada pessoa e sugestão para redistribuir. Em **Relatório**, os números por período.
 - **Ctrl K**: buscar pessoas e conversas ou ir para qualquer função.
 - **Ajustes**: respostas rápidas, tags, WhatsApp por QR code, equipe e permissões, marca da empresa, horário, avaliação de 1 a 5 e encerramento quando o cliente para de responder.
+- **Setores e acesso**: consultor vê e recebe avisos só do próprio setor; quem não tem setor marcado, administrador e supervisor veem todos.
+- **Quedas**: mensagens recebidas com o sistema fora do ar entram quando ele volta (até 3 dias), sem repetir. As falas do robô esperam a conexão e o texto que alguém estava escrevendo continua na tela.
 - Tema claro e escuro; funciona no computador e no celular.
 
 ## Uma versão para cada empresa
@@ -20,7 +22,7 @@ O produto é o LC BOT; cada cliente tem a sua instalação, com nome da empresa,
 
 - **Pela tela**: entre como administrador em **Ajustes > Marca da empresa**, mude nome, logo e cores e clique em **Salvar**. As falas e os setores ficam em **Robô**.
 - **Por arquivo**: **Baixar personalização** gera um `.json` com tudo isso (sem conversas, contatos nem usuários). **Carregar arquivo** aplica em outra instalação.
-- **Já na instalação**: guarde o arquivo em `backend/empresas/nome.json` e defina `EMPRESA=nome` no `.env` antes de rodar o seed pela primeira vez. Exemplo pronto: `EMPRESA=itarget`.
+- **Já na instalação**: guarde o arquivo em `backend/empresas/nome.json` e defina `EMPRESA=nome` no `.env` antes de rodar o seed pela primeira vez. Sem `EMPRESA`, a instalação usa `modelo.json`, com a marca LC BOT e textos neutros; copie esse arquivo para começar o de uma empresa nova.
 
 ## Rodar em desenvolvimento
 

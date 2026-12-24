@@ -24,7 +24,7 @@ export default function Live() {
     load();
     const s = getSocket();
     let t: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => { clearTimeout(t); t = setTimeout(load, 400); };
+    const soon = () => { t ??= setTimeout(() => { t = undefined; load(); }, 1000); };
     s.on('ticket:update', soon); s.on('user:status', soon);
     const tick = setInterval(load, 30_000);
     return () => { s.off('ticket:update', soon); s.off('user:status', soon); clearInterval(tick); clearTimeout(t); };

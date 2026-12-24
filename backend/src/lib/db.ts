@@ -3,7 +3,9 @@ import path from 'path';
 import { Pool, QueryResultRow } from 'pg';
 import { config } from './config';
 
-export const pool = new Pool({ connectionString: config.databaseUrl });
+export const pool = new Pool({ connectionString: config.databaseUrl, max: 20 });
+// Sem isto, um reinício do banco derruba o processo inteiro
+pool.on('error', e => console.error('conexão com o banco perdida', e.message));
 
 export async function query<T extends QueryResultRow = any>(text: string, params: unknown[] = []): Promise<T[]> {
   const res = await pool.query<T>(text, params);

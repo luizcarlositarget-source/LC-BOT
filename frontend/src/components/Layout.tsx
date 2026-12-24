@@ -21,6 +21,7 @@ export default function Layout() {
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [palette, setPalette] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -28,8 +29,12 @@ export default function Layout() {
     const s = getSocket();
     const onInternal = (m: { from_user_id: number }) => { if (m.from_user_id !== user?.id) setUnread(n => n + 1); };
     s.on('internal:new', onInternal);
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const up = () => { clearTimeout(wait); setOffline(false); };
+    const down = () => { clearTimeout(wait); wait = setTimeout(() => setOffline(true), 2000); };
+    s.on('connect', up); s.on('disconnect', down);
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => undefined);
-    return () => { s.off('internal:new', onInternal); };
+    return () => { clearTimeout(wait); s.off('internal:new', onInternal); s.off('connect', up); s.off('disconnect', down); };
   }, [user?.id]);
 
   useEffect(() => {
@@ -52,6 +57,7 @@ export default function Layout() {
 
   return (
     <div className={`shell${/^\/tickets\/\d/.test(pathname) ? ' in-chat' : ''}`}>
+      {offline && <div className="offline" role="alert">Sem conexão com o sistema. Tentando voltar sozinho; o que você escreveu continua na tela.</div>}
       <header className="bar">
         <div className="brand"><BrandMark /><div className="brand-name">LC BOT{brand.companyName && <small>{brand.companyName}</small>}</div></div>
         <nav className="nav" aria-label="Principal">

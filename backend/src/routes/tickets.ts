@@ -1,9 +1,11 @@
+import { randomUUID } from 'crypto';
 import { Router } from 'express';
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
 import { config } from '../lib/config';
 import { HttpError, wrap } from '../lib/http';
+import { assertAccess } from '../services/access';
 import * as T from '../services/tickets';
 
 const r = Router();
@@ -11,13 +13,16 @@ fs.mkdirSync(config.uploadsDir, { recursive: true });
 const upload = multer({
   storage: multer.diskStorage({
     destination: config.uploadsDir,
-    filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/[^\w.-]/g, '_')}`),
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${randomUUID().slice(0, 8)}-${file.originalname.replace(/[^\w.-]/g, '_')}`),
   }),
   limits: { fileSize: 32 * 1024 * 1024 },
 });
 
 const ids = (v: unknown) => (v ? String(v).split(',').map(Number).filter(Boolean) : undefined);
 const bool = (v: unknown) => v === 'true' || v === '1';
+
+// Toda rota de um atendimento passa por aqui: consultor não abre conversa de outro setor
+r.param('id', (req, _res, next, id) => { assertAccess(req.user!, Number(id) || 0).then(() => next(), next); });
 
 r.get('/', wrap(async (req, res) => {
   const q = req.query;
@@ -39,7 +44,7 @@ r.post('/next', wrap(async (req, res) => res.json(await T.nextTicket(req.user!, 
 
 r.get('/:id', wrap(async (req, res) => res.json(await T.getTicket(Number(req.params.id)))));
 
-r.get('/:id/messages', wrap(async (req, res) => res.json(await T.listMessages(Number(req.params.id), bool(req.query.history)))));
+r.get('/:id/messages', wrap(async (req, res) => res.json(await T.listMessages(Number(req.params.id), bool(req.query.history), req.user!))));
 
 r.get('/:id/suggestions', wrap(async (req, res) => res.json(await T.suggestionsFor(Number(req.params.id)))));
 
@@ -47,8 +52,8 @@ r.post('/:id/messages', upload.single('file'), wrap(async (req, res) => {
   const body = String(req.body?.body || '');
   const f = req.file;
   if (!body && !f) throw new HttpError(400, 'Mensagem vazia');
-  const media = f ? { url: `/uploads/${f.filename}`, path: path.join(config.uploadsDir, f.filename), type: f.mimetype, name: f.originalname } : undefined;
-  res.status(201).json(await T.sendAgentMessage(Number(req.params.id), req.user!, body, media));
+  const media = f ? { url: `/uploads/${f.filename}`, path: path.join(config.uploadsDir, f.filename), type: f.mimetype, name: Buffer.from(f.originalname, 'latin1').toString('utf8') } : undefined;
+  res.status(201).json(await T.sendAgentMessage(Number(req.params.id), req.user!, body, media, req.body?.clientId ? String(req.body.clientId) : undefined));
 }));
 
 r.post('/:id/notes', wrap(async (req, res) => {
