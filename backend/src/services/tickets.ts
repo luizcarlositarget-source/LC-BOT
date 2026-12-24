@@ -123,7 +123,7 @@ export async function suggestionsFor(ticketId: number) {
 }
 
 export async function findOrCreateContact(number: string, name: string, isGroup = false) {
-  const existing = await one('SELECT * FROM contacts WHERE number = $1', [number]);
+  const existing = await one("SELECT * FROM contacts WHERE channel = 'whatsapp' AND number = $1", [number]);
   if (existing) {
     if (name && existing.name === existing.number && name !== number) {
       await query('UPDATE contacts SET name=$1 WHERE id=$2', [name, existing.id]);
