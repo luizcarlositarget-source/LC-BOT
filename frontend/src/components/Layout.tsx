@@ -3,12 +3,15 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { getSocket } from '../socket';
 import { applyTheme, initialTheme } from '../theme';
+import { useBrand } from '../brand';
 import Avatar from './Avatar';
+import BrandMark from './BrandMark';
 import Icon from './Icon';
 import InternalChat from './InternalChat';
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const brand = useBrand();
   const [theme, setTheme] = useState(initialTheme());
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadInternal, setUnreadInternal] = useState(0);
@@ -32,7 +35,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">LC</div><span>LC BOT</span></div>
+        <div className="brand"><BrandMark /><div className="brand-name">LC BOT{brand.companyName && <small>{brand.companyName}</small>}</div></div>
         {link('/tickets', 'chat', 'Atendimentos')}
         {link('/contacts', 'contact', 'Contatos')}
         {link('/quick-replies', 'bolt', 'Respostas rápidas')}
@@ -42,6 +45,7 @@ export default function Layout() {
         {manager && link('/queues', 'layers', 'Setores')}
         {manager && link('/connections', 'phone', 'Conexões')}
         {user!.role === 'admin' && link('/users', 'users', 'Usuários')}
+        {user!.role === 'admin' && link('/branding', 'brush', 'Personalização')}
         {user!.role === 'admin' && link('/settings', 'gear', 'Configurações')}
         <div className="sidebar-foot">
           <button className="nav-link btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => { setChatOpen(true); setUnreadInternal(0); }}>

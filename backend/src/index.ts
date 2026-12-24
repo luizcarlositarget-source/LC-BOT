@@ -9,6 +9,7 @@ import { migrate } from './lib/db';
 import { HttpError } from './lib/http';
 import { initSocket } from './lib/socket';
 import authRoutes from './routes/auth';
+import companyRoutes from './routes/company';
 import crudRoutes from './routes/crud';
 import dashboardRoutes from './routes/dashboard';
 import devRoutes from './routes/dev';
@@ -24,6 +25,7 @@ export function buildApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/uploads', requireAuth, express.static(config.uploadsDir));
   app.use('/api/auth', authRoutes);
+  app.use('/api/company', companyRoutes);
   app.use('/api/tickets', requireAuth, ticketRoutes);
   app.use('/api/whatsapps', requireAuth, whatsappRoutes);
   app.use('/api/dashboard', requireAuth, dashboardRoutes);

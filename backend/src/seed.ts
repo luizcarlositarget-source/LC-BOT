@@ -1,9 +1,17 @@
 import bcrypt from 'bcryptjs';
 import { migrate, one, pool, query } from './lib/db';
+import { applyPack, readPackFile } from './services/company';
 
-/** Cria o primeiro administrador e alguns dados iniciais. */
+/** Cria o primeiro administrador e alguns dados iniciais. Com EMPRESA=nome, já instala com a personalização de empresas/nome.json. */
 async function seed() {
+  const pack = process.env.EMPRESA ? readPackFile(process.env.EMPRESA) : null;
   await migrate();
+  // Só na primeira instalação, para não desfazer o que foi editado nas telas
+  const firstRun = !(await one('SELECT id FROM users LIMIT 1'));
+  if (pack && firstRun) {
+    await applyPack(pack);
+    console.log(`personalização aplicada: ${process.env.EMPRESA}`);
+  }
   const email = process.env.ADMIN_EMAIL || 'admin@lcbot.local';
   const password = process.env.ADMIN_PASSWORD || 'admin123';
   if (!(await one('SELECT id FROM users WHERE email=$1', [email]))) {

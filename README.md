@@ -18,6 +18,14 @@ Central de atendimento por WhatsApp com vários atendentes: tickets, setores, bo
 - **Contatos** com tags e exportação CSV, **Tags**, **Setores**, **Usuários** (administrador, supervisor, atendente), **Conexões** por QR code e **Chat interno** da equipe.
 - Tema claro e escuro, layout adaptado para celular.
 
+## Uma versão para cada empresa
+
+O produto é o LC BOT; cada cliente tem a sua instalação, com nome da empresa, logo, cores, textos do bot, setores, tags e respostas rápidas próprios. O código é o mesmo para todos.
+
+- **Pela tela**: entre como administrador em **Personalização**, mude nome, logo e cores e clique em **Salvar**. Textos, setores e respostas ficam nas telas de sempre.
+- **Por arquivo**: **Baixar personalização** gera um `.json` com tudo isso (sem conversas, contatos nem usuários). **Carregar arquivo** aplica em outra instalação.
+- **Já na instalação**: guarde o arquivo em `backend/empresas/nome.json` e defina `EMPRESA=nome` no `.env` antes de rodar o seed pela primeira vez. Exemplo pronto: `EMPRESA=itarget`.
+
 ## Rodar em desenvolvimento
 
 Requisitos: Node 22 e PostgreSQL.

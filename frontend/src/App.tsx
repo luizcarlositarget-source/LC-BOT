@@ -10,6 +10,7 @@ import Connections from './pages/Connections';
 import Queues from './pages/Queues';
 import Users from './pages/Users';
 import Dashboard from './pages/Dashboard';
+import Branding from './pages/Branding';
 import Settings from './pages/Settings';
 
 export default function App() {
@@ -29,6 +30,7 @@ export default function App() {
         {manager && <Route path="/connections" element={<Connections />} />}
         {manager && <Route path="/queues" element={<Queues />} />}
         {user.role === 'admin' && <Route path="/users" element={<Users />} />}
+        {user.role === 'admin' && <Route path="/branding" element={<Branding />} />}
         {user.role === 'admin' && <Route path="/settings" element={<Settings />} />}
         <Route path="*" element={<Navigate to="/tickets" replace />} />
       </Route>

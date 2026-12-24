@@ -24,6 +24,8 @@ services:
       - "3001:3001"
     environment:
       PORT: 3001
+      TZ: ${TZ:-America/Sao_Paulo}
+      EMPRESA: ${EMPRESA:-}
       DATABASE_URL: postgres://lcbot:${DB_PASSWORD:-lcbot}@db:5432/lcbot
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no arquivo .env}
       FRONTEND_URL: ${PUBLIC_URL:-http://localhost:3001}

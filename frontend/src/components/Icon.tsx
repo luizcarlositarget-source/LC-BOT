@@ -31,6 +31,7 @@ const P: Record<string, string> = {
   star: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z',
   history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 3',
   download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
+  brush: 'M20 3 10 13l2 2L22 5zM9 14c-3 0-3 3-6 6 5 1 9 0 9-3z',
   upload: 'M12 21V9M7 14l5-5 5 5M4 3h16',
 };
 
