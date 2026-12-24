@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMenu, isWithinBusinessHours } from '../src/services/inbound';
+import { buildMenu } from '../src/services/bot';
+import { isWithinBusinessHours } from '../src/services/inbound';
 
 test('menu lista setores numerados', () => {
   assert.equal(buildMenu('Olá!', [{ name: 'Suporte' }, { name: 'Financeiro' }]), 'Olá!\n\n1 - Suporte\n2 - Financeiro');

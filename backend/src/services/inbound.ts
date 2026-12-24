@@ -1,5 +1,9 @@
 import { one, query } from '../lib/db';
+import { serial } from '../lib/serial';
 import { getSettings } from '../lib/settings';
+import { emit, emitTo } from '../lib/socket';
+import { audience } from './access';
+import { BotQueue, BotTexts, botTurn } from './bot';
 import {
   autoAssign, emitTicket, findOrCreateContact, findOrCreateTicket, lastClosedAwaitingRating,
   saveMessage, sendBotMessage,
@@ -15,6 +19,8 @@ export interface Incoming {
   mediaUrl?: string | null;
   mediaType?: string | null;
   waId?: string | null;
+  /** Código que o WhatsApp usa no lugar do telefone em algumas conversas. */
+  lid?: string | null;
 }
 
 export function isWithinBusinessHours(s: Record<string, string>, now = new Date()) {
@@ -26,14 +32,15 @@ export function isWithinBusinessHours(s: Record<string, string>, now = new Date(
   return hm >= toMin(s.businessHoursStart || '00:00') && hm < toMin(s.businessHoursEnd || '23:59');
 }
 
-export function buildMenu(greeting: string, queues: { name: string }[]) {
-  return `${greeting}\n\n${queues.map((q, i) => `${i + 1} - ${q.name}`).join('\n')}`;
-}
+// Mensagens seguidas do mesmo contato são tratadas uma de cada vez, para o robô não pular nem repetir pergunta
+export const handleIncoming = (m: Incoming) => serial(`cliente:${m.number}`, () => processIncoming(m));
 
 /** Processa uma mensagem recebida do cliente (WhatsApp real ou simulador). */
-export async function handleIncoming(m: Incoming) {
+async function processIncoming(m: Incoming) {
+  // Depois de uma reconexão o WhatsApp pode entregar de novo o que já foi gravado
+  if (m.waId && await one('SELECT 1 FROM messages WHERE wa_id=$1', [m.waId])) return { repeated: true };
   const isGroup = !!m.isGroup;
-  const contact = await findOrCreateContact(m.number, m.name, isGroup);
+  const contact = await findOrCreateContact(m.number, m.name, isGroup, m.lid);
   const s = await getSettings();
   const text = (m.body || '').trim();
 
@@ -56,7 +63,7 @@ export async function handleIncoming(m: Incoming) {
   await saveMessage({ ticketId: ticket.id, body, sender: 'contact', fromMe: false, mediaUrl: m.mediaUrl, mediaType: m.mediaType, waId: m.waId });
 
   if (ticket.status === 'paused') {
-    await query(`UPDATE tickets SET status='open' WHERE id=$1`, [ticket.id]);
+    await query(`UPDATE tickets SET status=CASE WHEN user_id IS NULL THEN 'pending' ELSE 'open' END, snooze_until=NULL WHERE id=$1`, [ticket.id]);
   }
 
   if (created && !isGroup && !isWithinBusinessHours(s)) {
@@ -64,31 +71,40 @@ export async function handleIncoming(m: Incoming) {
   }
 
   if (ticket.status === 'bot') {
-    const queues = await query('SELECT id, name FROM queues ORDER BY bot_order ASC, id ASC');
-    const choice = Number(text);
-    if (!created && Number.isInteger(choice) && choice >= 1 && choice <= queues.length) {
-      const q = queues[choice - 1];
-      await query(`UPDATE tickets SET queue_id=$1, status='pending' WHERE id=$2`, [q.id, ticket.id]);
-      await sendBotMessage(ticket.id, s.transferMessage);
-      await autoAssign(ticket.id);
-    } else if (queues.length === 1 && created) {
-      // Um único setor: não precisa de menu
-      await query(`UPDATE tickets SET queue_id=$1, status='pending' WHERE id=$2`, [queues[0].id, ticket.id]);
-      await autoAssign(ticket.id);
-    } else {
-      if (!created) await sendBotMessage(ticket.id, s.invalidOption);
-      await sendBotMessage(ticket.id, buildMenu(s.greeting, queues));
-    }
+    const queues = await query<BotQueue>('SELECT id, name, questions FROM queues ORDER BY bot_order ASC, id ASC');
+    const turn = queues.length
+      ? botTurn({ state: { queueId: ticket.queue_id, collected: ticket.collected }, text, hasMedia: !!m.mediaUrl, first: created }, queues, s as unknown as BotTexts)
+      : { messages: [], state: { queueId: null, collected: [] }, done: true };
+    // Grava antes de enviar: se o WhatsApp falhar no envio, a resposta do cliente não se perde
+    await query(`UPDATE tickets SET queue_id=$2, collected=$3 WHERE id=$1`, [ticket.id, turn.state.queueId, JSON.stringify(turn.state.collected)]);
+    if (turn.done) await query(`UPDATE tickets SET status='pending', waiting_since=now(), queued_at=now() WHERE id=$1`, [ticket.id]);
+    for (const msg of turn.messages) await sendBotMessage(ticket.id, msg);
+    if (turn.done) await autoAssign(ticket.id);
   }
 
   const fresh = await emitTicket(ticket.id);
+  // Som e aviso só para quem precisa agir: o responsável ou, sem responsável, o setor
+  if (!isGroup && fresh.waiting_since && fresh.status !== 'bot') {
+    emitTo(fresh.user ? [fresh.user.id] : await audience(ticket.id), 'ticket:alert', { id: ticket.id, name: fresh.contact.name, body: body.slice(0, 80) });
+  }
   return { ticketId: ticket.id, status: fresh.status };
 }
 
+/** Situação segundo o WhatsApp: 0 erro, 1 enviando, 2 enviada, 3 entregue, 4 lida, 5 ouvida. */
 export async function updateAck(waId: string, ack: number) {
-  const msg = await one('UPDATE messages SET ack=GREATEST(ack, $1) WHERE wa_id=$2 RETURNING id, ticket_id, ack', [ack, waId]);
+  const msg = await one('UPDATE messages SET ack=CASE WHEN $1=0 AND ack < 2 THEN -2 ELSE GREATEST(ack, $1) END WHERE wa_id=$2 RETURNING id, ticket_id, ack', [ack, waId]);
   if (msg) {
-    const { emit } = await import('../lib/socket');
     emit('message:ack', msg);
   }
 }
+
+/** Alguém respondeu direto pelo celular da empresa: registra, e o cliente deixa de esperar. */
+export const handleOwnFromPhone = (m: Incoming) => serial(`cliente:${m.number}`, async () => {
+  if (m.waId && await one('SELECT 1 FROM messages WHERE wa_id=$1', [m.waId])) return;
+  const t = await one(`SELECT t.id, t.status FROM tickets t JOIN contacts c ON c.id=t.contact_id
+    WHERE c.channel='whatsapp' AND (c.number=$1 OR c.lid=$2) AND t.status <> 'closed'`, [m.number, m.lid ?? null]);
+  if (!t) return;
+  await saveMessage({ ticketId: t.id, body: m.body, sender: 'agent', fromMe: true, mediaUrl: m.mediaUrl, mediaType: m.mediaType, waId: m.waId, ack: 2 });
+  if (t.status === 'bot') await query(`UPDATE tickets SET status='pending', queued_at=COALESCE(queued_at, now()) WHERE id=$1`, [t.id]); // o robô para de perguntar
+  await emitTicket(t.id);
+});

@@ -33,8 +33,8 @@ export default function InternalChat({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="drawer">
-      <div className="drawer-head"><strong>Chat interno</strong><button className="icon-btn" onClick={onClose}><Icon name="close" /></button></div>
-      <div className="msgs" style={{ padding: 12, background: 'var(--chat-bg)' }}>
+      <div className="drawer-head"><strong>Chat da equipe</strong><button className="icon-btn" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="msgs" style={{ padding: 12 }}>
         {msgs.length === 0 && <div className="empty">Nenhuma mensagem ainda.</div>}
         {msgs.map(m => (
           <div key={m.id} className={`bubble${m.from_user_id === user!.id ? ' out' : ''}`}>
@@ -48,12 +48,12 @@ export default function InternalChat({ onClose }: { onClose: () => void }) {
       <div className="composer">
         <select className="select" style={{ marginBottom: 6 }} value={to} onChange={e => setTo(e.target.value ? Number(e.target.value) : '')}>
           <option value="">Todos da equipe</option>
-          {users.filter(u => u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}{u.online ? ' • online' : ''}</option>)}
+          {users.filter(u => u.id !== user!.id).map(u => <option key={u.id} value={u.id}>{u.name}{u.online ? ' (disponível)' : ''}</option>)}
         </select>
         <div className="composer-bar">
           <textarea rows={1} value={text} placeholder="Mensagem para a equipe" onChange={e => setText(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-          <button className="btn primary" onClick={send}><Icon name="send" /></button>
+          <button className="send" aria-label="Enviar" onClick={send}><Icon name="send" /></button>
         </div>
       </div>
     </div>

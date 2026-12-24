@@ -1,8 +1,11 @@
 import { FormEvent, useState } from 'react';
 import { useAuth } from '../auth';
+import { useBrand } from '../brand';
+import BrandMark from '../components/BrandMark';
 
 export default function Login() {
   const { login } = useAuth();
+  const brand = useBrand();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -15,9 +18,10 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
+        {brand.logo && <div className="brand-plate"><img className="brand-logo" src={brand.logo} alt={brand.companyName || 'Logo da empresa'} /></div>}
         <div className="row" style={{ marginBottom: 20 }}>
-          <div className="brand-mark" style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--primary)', color: 'var(--primary-text)', display: 'grid', placeItems: 'center', fontWeight: 700 }}>LC</div>
-          <div><div style={{ fontWeight: 700, fontSize: 18 }}>LC BOT</div><div className="muted small">Central de atendimento</div></div>
+          {!brand.logo && <BrandMark large />}
+          <div><div style={{ fontWeight: 700, fontSize: 18 }}>LC BOT</div><div className="muted small">Central de atendimento{brand.companyName && ` · ${brand.companyName}`}</div></div>
         </div>
         <div className="field"><label>E-mail</label><input className="input" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required /></div>
         <div className="field"><label>Senha</label><input className="input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></div>

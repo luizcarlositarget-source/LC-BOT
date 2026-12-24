@@ -15,6 +15,7 @@ ENV NODE_ENV=production
 COPY --from=build /app/backend/node_modules backend/node_modules
 COPY --from=build /app/backend/dist backend/dist
 COPY --from=build /app/backend/sql backend/sql
+COPY --from=build /app/backend/empresas backend/empresas
 COPY --from=build /app/backend/package.json backend/package.json
 COPY --from=build /app/frontend/dist frontend/dist
 WORKDIR /app/backend

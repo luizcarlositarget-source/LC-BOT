@@ -1,0 +1,121 @@
+{
+  "tipo": "lcbot-empresa",
+  "versao": 1,
+  "marca": {
+    "companyName": null,
+    "primaryColor": null,
+    "accentColor": null,
+    "logo": null,
+    "symbol": null
+  },
+  "configuracoes": {
+    "greeting": "Olá! Seja bem-vindo(a).\n\nComo podemos ajudar? Responda com o número ou o nome do setor:",
+    "transferMessage": "Pronto! Já passei tudo para a nossa equipe. Em breve alguém fala com você por aqui.",
+    "invalidOption": "Não entendi a sua resposta. Responda com o número ou o nome do setor:",
+    "inactivityMessage": "Este atendimento foi finalizado por falta de atividade. Se ainda precisar, é só mandar uma nova mensagem!",
+    "ratingMessage": "Seu atendimento foi finalizado. Como você avalia? Responda com uma nota de 1 (ruim) a 5 (ótimo).",
+    "ratingThanks": "Obrigado pela avaliação! Ela nos ajuda a melhorar o atendimento.",
+    "outOfHoursMessage": "Obrigado pelo contato! No momento estamos fora do horário de atendimento. Deixe sua mensagem e responderemos assim que possível."
+  },
+  "setores": [
+    {
+      "name": "Suporte",
+      "color": "#0e7490",
+      "questions": [
+        {
+          "label": "Produto ou serviço",
+          "text": "Sobre qual produto ou serviço é o atendimento?"
+        },
+        {
+          "label": "Problema",
+          "text": "O que aconteceu? Se puder, mande um print da tela."
+        }
+      ]
+    },
+    {
+      "name": "Financeiro",
+      "color": "#b45309",
+      "questions": [
+        {
+          "label": "Assunto",
+          "text": "É sobre pagamento, boleto ou nota fiscal?"
+        },
+        {
+          "label": "Detalhes",
+          "text": "Conte em poucas palavras o que você precisa. Se já pagou, pode enviar o comprovante."
+        }
+      ]
+    },
+    {
+      "name": "Comercial",
+      "color": "#3b1fa3",
+      "questions": [
+        {
+          "label": "Interesse",
+          "text": "O que você gostaria de conhecer?"
+        },
+        {
+          "label": "E-mail",
+          "text": "Qual é o melhor e-mail para contato?"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Cliente novo",
+      "color": "#0f766e"
+    },
+    {
+      "name": "Urgente",
+      "color": "#dc2626"
+    },
+    {
+      "name": "VIP",
+      "color": "#7c3aed"
+    }
+  ],
+  "respostas": [
+    {
+      "shortcut": "ola",
+      "content": "Olá! Tudo bem? Como posso ajudar?"
+    },
+    {
+      "shortcut": "aguarde",
+      "content": "Um momento, por favor. Estou verificando para você."
+    },
+    {
+      "shortcut": "dados",
+      "content": "Para localizar seu cadastro, me informe por favor:\n\n• Nome completo\n• E-mail cadastrado"
+    },
+    {
+      "shortcut": "encerrar",
+      "content": "Posso ajudar em algo mais? Se estiver tudo certo, vou finalizar este atendimento. Obrigado pelo contato!"
+    },
+    {
+      "shortcut": "print",
+      "content": "Pode me enviar um print da tela com a mensagem de erro e dizer o que você estava fazendo quando ela apareceu?",
+      "setor": "Suporte"
+    },
+    {
+      "shortcut": "acesso",
+      "content": "Vou verificar o seu acesso. Me informe por favor o e-mail cadastrado e se aparece alguma mensagem ao entrar.",
+      "setor": "Suporte"
+    },
+    {
+      "shortcut": "pagamento",
+      "content": "Vou verificar o pagamento. Me informe por favor a data em que foi feito. Se tiver o comprovante, pode enviar por aqui.",
+      "setor": "Financeiro"
+    },
+    {
+      "shortcut": "boleto",
+      "content": "Vou verificar o seu boleto. Me informe por favor o nome completo ou o CNPJ do cadastro e o mês do vencimento.",
+      "setor": "Financeiro"
+    },
+    {
+      "shortcut": "demo",
+      "content": "Que bom o seu interesse! Para agendar uma demonstração, me informe por favor seu nome, a sua empresa e o melhor horário para conversar.",
+      "setor": "Comercial"
+    }
+  ]
+}

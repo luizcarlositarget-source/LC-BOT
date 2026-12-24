@@ -1,63 +1,87 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { initials } from '../api';
 import { useAuth } from '../auth';
+import { useBrand } from '../brand';
 import { getSocket } from '../socket';
 import { applyTheme, initialTheme } from '../theme';
-import Avatar from './Avatar';
+import BrandMark from './BrandMark';
+import CommandPalette from './CommandPalette';
 import Icon from './Icon';
 import InternalChat from './InternalChat';
 
+const SETTINGS = ['/quick-replies', '/tags', '/connections', '/users', '/branding', '/settings'];
+const ROLE = { admin: 'Administrador', supervisor: 'Supervisor', agent: 'Atendente' };
+
 export default function Layout() {
   const { user, logout } = useAuth();
+  const brand = useBrand();
+  const { pathname } = useLocation();
   const [theme, setTheme] = useState(initialTheme());
   const [chatOpen, setChatOpen] = useState(false);
-  const [unreadInternal, setUnreadInternal] = useState(0);
+  const [unread, setUnread] = useState(0);
+  const [palette, setPalette] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const s = getSocket();
-    const onInternal = (m: { from_user_id: number }) => { if (m.from_user_id !== user?.id) setUnreadInternal(n => n + 1); };
+    const onInternal = (m: { from_user_id: number }) => { if (m.from_user_id !== user?.id) setUnread(n => n + 1); };
     s.on('internal:new', onInternal);
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const up = () => { clearTimeout(wait); setOffline(false); };
+    const down = () => { clearTimeout(wait); wait = setTimeout(() => setOffline(true), 2000); };
+    s.on('connect', up); s.on('disconnect', down);
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => undefined);
-    return () => { s.off('internal:new', onInternal); };
+    return () => { clearTimeout(wait); s.off('internal:new', onInternal); s.off('connect', up); s.off('disconnect', down); };
   }, [user?.id]);
 
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); }
+      if (e.key === 'Escape') setMenu(false);
+    };
+    const out = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    window.addEventListener('keydown', key);
+    window.addEventListener('mousedown', out);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('mousedown', out); };
+  }, []);
+
   const toggleTheme = () => { const t = theme === 'dark' ? 'light' : 'dark'; setTheme(t); applyTheme(t); };
+  const openChat = () => { setChatOpen(true); setUnread(0); setMenu(false); };
   const manager = user!.role !== 'agent';
-  const link = (to: string, icon: string, label: string) => (
-    <NavLink to={to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={label}>
-      <Icon name={icon} /> <span className="label">{label}</span>
-    </NavLink>
+  const link = (to: string, icon: string, label: string, active = pathname.startsWith(to)) => (
+    <NavLink to={to} className={active ? 'on' : ''}><Icon name={icon} /><span>{label}</span></NavLink>
   );
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">LC</div><span>LC BOT</span></div>
-        {link('/tickets', 'chat', 'Atendimentos')}
-        {link('/contacts', 'contact', 'Contatos')}
-        {link('/quick-replies', 'bolt', 'Respostas rápidas')}
-        {link('/tags', 'tag', 'Tags')}
-        {manager && <div className="nav-sep" />}
-        {manager && link('/dashboard', 'chart', 'Painel')}
-        {manager && link('/queues', 'layers', 'Setores')}
-        {manager && link('/connections', 'phone', 'Conexões')}
-        {user!.role === 'admin' && link('/users', 'users', 'Usuários')}
-        {user!.role === 'admin' && link('/settings', 'gear', 'Configurações')}
-        <div className="sidebar-foot">
-          <button className="nav-link btn ghost" style={{ justifyContent: 'flex-start' }} onClick={() => { setChatOpen(true); setUnreadInternal(0); }}>
-            <Icon name="users" /> <span className="label">Chat interno</span> {unreadInternal > 0 && <span className="badge">{unreadInternal}</span>}
-          </button>
-          <button className="nav-link btn ghost" style={{ justifyContent: 'flex-start' }} onClick={toggleTheme}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} /> <span className="label">{theme === 'dark' ? 'Tema claro' : 'Tema escuro'}</span>
-          </button>
-          <div className="me">
-            <Avatar name={user!.name} size={30} />
-            <div className="label grow"><div style={{ color: '#fff' }}>{user!.name}</div><div className="small">{{ admin: 'Administrador', supervisor: 'Supervisor', agent: 'Atendente' }[user!.role]}</div></div>
-            <button className="icon-btn" title="Sair" onClick={logout}><Icon name="logout" /></button>
-          </div>
+    <div className={`shell${/^\/tickets\/\d/.test(pathname) ? ' in-chat' : ''}`}>
+      {offline && <div className="offline" role="alert">Sem conexão com o sistema. Tentando voltar sozinho; o que você escreveu continua na tela.</div>}
+      <header className="bar">
+        <div className="brand"><BrandMark /><div className="brand-name">LC BOT{brand.companyName && <small>{brand.companyName}</small>}</div></div>
+        <nav className="nav" aria-label="Principal">
+          {link('/tickets', 'chat', 'Conversas')}
+          {link('/contacts', 'contact', 'Contatos')}
+          {manager && link('/bot', 'robot', 'Robô')}
+          {manager && link('/live', 'pulse', 'Ao vivo', ['/live', '/reports'].includes(pathname))}
+          {link('/quick-replies', 'gear', 'Ajustes', SETTINGS.includes(pathname))}
+        </nav>
+        <button className="find" onClick={() => setPalette(true)} aria-label="Buscar ou fazer qualquer coisa"><Icon name="search" /><span>Buscar ou fazer qualquer coisa</span><kbd>Ctrl K</kbd></button>
+        <div className="me" ref={menuRef}>
+          <button className="me-btn" aria-label={`Menu de ${user!.name}`} aria-expanded={menu} onClick={() => setMenu(m => !m)}>{initials(user!.name)}{unread > 0 && <span className="badge">{unread}</span>}</button>
+          {menu && (
+            <div className="menu">
+              <div className="menu-head"><strong>{user!.name}</strong><span className="muted">{ROLE[user!.role]}</span></div>
+              <button onClick={openChat}><Icon name="users" /> Chat da equipe{unread > 0 && <span className="badge">{unread}</span>}</button>
+              <button onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /> {theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}</button>
+              <button onClick={logout}><Icon name="logout" /> Sair</button>
+            </div>
+          )}
         </div>
-      </aside>
+      </header>
       <main className="main"><Outlet /></main>
+      {palette && <CommandPalette onClose={() => setPalette(false)} onTheme={toggleTheme} onTeamChat={openChat} />}
       {chatOpen && <InternalChat onClose={() => setChatOpen(false)} />}
     </div>
   );

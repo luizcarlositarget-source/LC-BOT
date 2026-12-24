@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { api, fmtTime, minutesSince, Queue, Status, Tag, Ticket, User } from '../api';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api, fmtTime, minutesSince, Queue, Tag, Ticket, User, waitParts } from '../api';
 import { useAuth } from '../auth';
 import Avatar from '../components/Avatar';
 import ChatPanel from '../components/ChatPanel';
 import Icon from '../components/Icon';
 import InfoPanel from '../components/InfoPanel';
 import Modal from '../components/Modal';
+import { takeNext } from '../next';
 import { getSocket } from '../socket';
 
-type MainTab = 'inbox' | 'paused' | 'closed' | 'search';
-type SubTab = 'open' | 'pending' | 'bot' | 'group';
+type View = 'need' | 'bot' | 'waiting' | 'snoozed' | 'group' | 'all';
+const OTHER: { view: View; label: string; empty: string }[] = [
+  { view: 'bot', label: 'O robô está atendendo', empty: 'O robô não está em nenhuma conversa agora.' },
+  { view: 'waiting', label: 'Esperando o cliente responder', empty: 'Nenhuma conversa esperando o cliente.' },
+  { view: 'snoozed', label: 'Voltam mais tarde', empty: 'Nenhuma conversa para lembrar.' },
+  { view: 'group', label: 'Grupos', empty: 'Nenhum grupo com conversa aberta.' },
+  { view: 'all', label: 'Histórico', empty: 'Nenhuma conversa encontrada.' },
+];
 
 export interface Filters {
   queueIds: number[]; userIds: number[]; tagIds: number[]; whatsappIds: number[];
@@ -23,7 +30,7 @@ function beep() {
     const ctx = new AudioContext();
     const o = ctx.createOscillator(); const g = ctx.createGain();
     o.frequency.value = 880; g.gain.value = 0.08;
-    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.15);
+    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.15); o.onended = () => ctx.close();
   } catch { /* ignore */ }
 }
 
@@ -31,155 +38,143 @@ export default function Tickets() {
   const { id } = useParams();
   const nav = useNavigate();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const ticketId = id ? Number(id) : null;
-  const [tab, setTab] = useState<MainTab>('inbox');
-  const [sub, setSub] = useState<SubTab>('open');
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [showAll, setShowAll] = useState(false);
-  const [search, setSearch] = useState('');
+  const [view, setView] = useState<View>('need');
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [counts, setCounts] = useState<Partial<Record<View, number>>>({});
+  const [team, setTeam] = useState(false);
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [showFilters, setShowFilters] = useState(false);
   const [showNew, setShowNew] = useState(false);
-  const [showInfo, setShowInfo] = useState(true);
+  const [showInfo, setShowInfo] = useState(() => window.innerWidth > 1180);
   const [sla, setSla] = useState(15);
-  const [soundOn, setSoundOn] = useState(true);
+  const [sound, setSound] = useState(() => localStorage.getItem('lcbot.sound') !== 'off');
+  const [note, setNote] = useState('');
   const activeRef = useRef<number | null>(null);
   activeRef.current = ticketId;
 
   const filterCount = useMemo(() => Object.entries(filters).filter(([k, v]) => k !== 'order' && (Array.isArray(v) ? v.length : !!v)).length, [filters]);
 
   const load = useCallback(async () => {
-    const p = new URLSearchParams();
-    if (tab === 'inbox') {
-      if (sub === 'group') { p.set('isGroup', 'true'); p.set('status', 'bot,pending,open'); }
-      else { p.set('isGroup', 'false'); p.set('status', sub); }
-    } else if (tab === 'paused') p.set('status', 'paused');
-    else if (tab === 'closed') p.set('status', 'closed');
-    if (tab === 'search' && search.trim()) p.set('search', search.trim());
-    if (showAll) p.set('showAll', 'true');
-    if (filters.queueIds.length) p.set('queueIds', filters.queueIds.join(','));
-    if (filters.userIds.length) p.set('userIds', filters.userIds.join(','));
-    if (filters.tagIds.length) p.set('tagIds', filters.tagIds.join(','));
-    if (filters.whatsappIds.length) p.set('whatsappIds', filters.whatsappIds.join(','));
+    const p = new URLSearchParams({ view, order: filters.order, limit: '100' });
+    if (team) p.set('showAll', 'true');
+    for (const k of ['queueIds', 'userIds', 'tagIds', 'whatsappIds'] as const) if (filters[k].length) p.set(k, filters[k].join(','));
     if (filters.from) p.set('from', filters.from);
     if (filters.to) p.set('to', filters.to);
     if (filters.unreadOnly) p.set('unreadOnly', 'true');
     if (filters.unansweredOnly) p.set('unansweredOnly', 'true');
-    p.set('order', filters.order);
-    if (tab === 'search' && !search.trim() && filterCount === 0) { setTickets([]); return; }
-    const [list, c] = await Promise.all([api<Ticket[]>(`/tickets?${p}`), api(`/tickets/counts${showAll ? '?showAll=true' : ''}`)]);
-    setTickets(list); setCounts(c);
-  }, [tab, sub, search, showAll, filters, filterCount]);
+    return Promise.all([api<Ticket[]>(`/tickets?${p}`), api(`/tickets/counts${team ? '?showAll=true' : ''}`)]);
+  }, [view, team, filters]);
 
-  useEffect(() => { load().catch(() => undefined); }, [load]);
-  useEffect(() => { api('/settings').then(s => { setSla(Number(s.slaMinutes || 15)); }).catch(() => undefined); }, []);
+  const refresh = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    let live = true;
+    const go = () => load().then(([l, c]) => { if (live) { setTickets(l); setCounts(c); } }).catch(() => undefined);
+    refresh.current = go;
+    go();
+    return () => { live = false; };
+  }, [load]);
+  useEffect(() => { api('/settings').then(s => setSla(Number(s.slaMinutes || 15))).catch(() => undefined); }, []);
+  useEffect(() => { localStorage.setItem('lcbot.sound', sound ? 'on' : 'off'); }, [sound]);
+  useEffect(() => { if (params.get('new')) { setShowNew(true); setParams({}, { replace: true }); } }, [params, setParams]);
 
   // tempo real
   useEffect(() => {
     const s = getSocket();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => { clearTimeout(timer); timer = setTimeout(() => load().catch(() => undefined), 250); };
-    const onMsg = (m: { ticket_id: number; sender: string; body: string }) => {
-      refresh();
-      if (m.sender === 'contact' && m.ticket_id !== activeRef.current) {
-        if (soundOn) beep();
-        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-          new Notification('Nova mensagem', { body: m.body.slice(0, 80) });
-        }
-      }
+    // No máximo uma atualização por segundo, sem adiar quando há muito movimento
+    const soon = () => { timer ??= setTimeout(() => { timer = undefined; refresh.current(); }, 700 + Math.random() * 500); };
+    const onAlert = (a: { id: number; name: string; body: string }) => {
+      if (a.id === activeRef.current && !document.hidden) return;
+      if (sound) beep();
+      if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.name, { body: a.body });
     };
-    s.on('ticket:update', refresh);
-    s.on('message:new', onMsg);
-    const tick = setInterval(refresh, 60_000); // atualiza indicadores de SLA
-    return () => { s.off('ticket:update', refresh); s.off('message:new', onMsg); clearInterval(tick); clearTimeout(timer); };
-  }, [load, soundOn]);
+    s.on('connect', soon);
+    s.on('ticket:changed', soon);
+    s.on('ticket:alert', onAlert);
+    const tick = setInterval(soon, 30_000); // os minutos de espera andam sozinhos
+    return () => { s.off('connect', soon); s.off('ticket:changed', soon); s.off('ticket:alert', onAlert); clearInterval(tick); clearTimeout(timer); };
+  }, [sound]);
 
-  const subtabs: { key: SubTab; label: string; n: number }[] = [
-    { key: 'open', label: 'Atendendo', n: counts.open || 0 },
-    { key: 'pending', label: 'Aguardando', n: counts.pending || 0 },
-    { key: 'bot', label: 'No bot', n: counts.bot || 0 },
-    { key: 'group', label: 'Grupos', n: counts.group || 0 },
-  ];
+  const change = (v: View) => { setView(v); setTickets(null); setNote(''); };
+  const next = async () => {
+    setNote('');
+    try {
+      const t = await takeNext(ticketId);
+      if (t) nav(`/tickets/${t.id}`);
+      else setNote('Não há outra conversa esperando você.');
+    } catch (e: any) { setNote(e.message); }
+  };
+
+  const need = counts.need ?? 0;
+  const other = OTHER.find(o => o.view === view);
+  const title = other ? other.label : need === 0 ? 'Ninguém está esperando' : `${need} ${need === 1 ? 'pessoa espera' : 'pessoas esperam'} ${team ? 'a equipe' : 'você'}`;
 
   return (
     <div className={`desk${ticketId && showInfo ? ' with-info' : ''}${ticketId ? ' has-ticket' : ''}`}>
-      <section className="tlist">
-        <div className="tabs">
-          {([['inbox', 'inbox', 'Entrada'], ['paused', 'pause', 'Pausados'], ['closed', 'check', 'Resolvidos'], ['search', 'search', 'Busca']] as const).map(([k, ic, label]) => (
-            <button key={k} className={`tab${tab === k ? ' active' : ''}`} onClick={() => setTab(k)}><Icon name={ic} size={16} /> {label}</button>
-          ))}
-        </div>
-        {tab === 'inbox' && (
-          <div className="subtabs">
-            {subtabs.map(s => (
-              <button key={s.key} className={`subtab${sub === s.key ? ' active' : ''}`} onClick={() => setSub(s.key)}>
-                {s.label} {s.n > 0 && <span className="badge">{s.n}</span>}
-              </button>
-            ))}
+      <section className="queue" aria-label="Fila">
+        <div className="queue-head">
+          {other && <button className="btn ghost back" onClick={() => change('need')}><Icon name="back" /> Quem espera</button>}
+          <h1>{title}</h1>
+          {!other && need > 0 && <p>Quem espera há mais tempo vem primeiro.</p>}
+          <div className="row queue-tools">
+            <button className="pill" onClick={() => setShowNew(true)}><Icon name="plus" size={16} /> Nova</button>
+            <button className="pill" onClick={() => setShowFilters(true)}><Icon name="filter" size={16} /> Filtrar{filterCount > 0 && <span className="badge">{filterCount}</span>}</button>
+            <button className="pill icon" aria-pressed={sound} title={sound ? 'Som ligado' : 'Som desligado'} aria-label="Som de aviso" onClick={() => setSound(v => !v)}><Icon name={sound ? 'bell' : 'mute'} size={16} /></button>
           </div>
-        )}
-        {tab === 'search' && (
-          <div style={{ padding: '8px 10px' }}>
-            <input className="input" autoFocus placeholder="Nome, número, nº do ticket ou texto da conversa" value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-        )}
-        <div className="tools" style={{ paddingTop: tab === 'inbox' || tab === 'search' ? 0 : 8 }}>
-          <button className="btn primary sm" onClick={() => setShowNew(true)}><Icon name="plus" size={14} /> Novo</button>
           {user!.role !== 'agent' && (
-            <label className="switch small" title="Ver atendimentos de todos os atendentes">
-              <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> Todos
-            </label>
+            <div className="seg" role="group" aria-label="De quem">
+              <button className={team ? '' : 'active'} aria-pressed={!team} onClick={() => setTeam(false)}>Minhas e livres</button>
+              <button className={team ? 'active' : ''} aria-pressed={team} onClick={() => setTeam(true)}>Toda a equipe</button>
+            </div>
           )}
-          <label className="switch small" title="Som de notificação">
-            <input type="checkbox" checked={soundOn} onChange={e => setSoundOn(e.target.checked)} /> Som
-          </label>
-          <div className="grow" />
-          <button className="btn sm" onClick={() => setShowFilters(true)}><Icon name="filter" size={14} /> Filtros{filterCount > 0 && <span className="badge">{filterCount}</span>}</button>
         </div>
-        <div className="titems">
-          {tickets.length === 0 && <div className="empty">{tab === 'search' && !search ? 'Digite para buscar.' : 'Nenhum atendimento aqui.'}</div>}
-          {tickets.map(t => {
-            const waiting = !t.last_from_me && ['pending', 'open'].includes(t.status) ? minutesSince(t.last_customer_message_at) : 0;
-            return (
-              <div key={t.id} className={`titem${t.id === ticketId ? ' active' : ''}`} onClick={() => nav(`/tickets/${t.id}`)}>
-                <span className="stripe" style={{ background: t.queue?.color || 'transparent' }} />
-                <Avatar name={t.contact.name} url={t.contact.avatar_url} />
-                <div className="grow">
-                  <div className="meta">
-                    <span className="name">{t.contact.name}</span>
-                    <span className="small muted">{fmtTime(t.last_message_at)}</span>
-                  </div>
-                  <div className="meta">
-                    <span className="preview">{t.last_from_me ? '✓ ' : ''}{t.last_message || '—'}</span>
-                    {t.unread_count > 0 && <span className="badge">{t.unread_count}</span>}
-                  </div>
-                  <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                    <span className="small muted">#{t.id}</span>
-                    {t.queue && <span className="chip" style={{ background: t.queue.color }}>{t.queue.name}</span>}
-                    {t.user && <span className="chip outline">{t.user.name}</span>}
-                    {t.tags.slice(0, 2).map(g => <span key={g.id} className="chip" style={{ background: g.color }}>{g.name}</span>)}
-                    {waiting >= sla && <span className="sla">⏱ {waiting} min sem resposta</span>}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="queue-list">
+          {tickets?.map(t => <Row key={t.id} t={t} active={t.id === ticketId} sla={sla} urgent={view === 'need'} showOwner={team} onOpen={() => nav(`/tickets/${t.id}`)} />)}
+          {tickets?.length === 0 && <div className="empty">{filterCount > 0 ? 'Nenhuma conversa com esses filtros.' : other ? other.empty : 'Tudo respondido. Novas conversas aparecem aqui.'}</div>}
+          {!other && (
+            <div className="calm">
+              <h2>Sem precisar de você agora</h2>
+              {OTHER.map(o => <button key={o.view} onClick={() => change(o.view)}><span>{o.label}</span>{o.view !== 'all' && <b>{counts[o.view] ?? 0}</b>}</button>)}
+            </div>
+          )}
+        </div>
+        <div className="queue-foot">
+          {note && <p role="status">{note}</p>}
+          <button className="btn primary lg" onClick={next}>Atender o próximo</button>
         </div>
       </section>
 
       {ticketId ? (
-        <ChatPanel key={ticketId} ticketId={ticketId} onBack={() => nav('/tickets')} onToggleInfo={() => setShowInfo(v => !v)} />
+        <ChatPanel key={ticketId} ticketId={ticketId} infoOpen={showInfo} onBack={() => nav('/tickets')} onToggleInfo={() => setShowInfo(v => !v)} />
       ) : (
-        <section className="chat" style={{ display: 'grid', placeItems: 'center' }}>
-          <div className="empty"><Icon name="chat" size={40} /><p>Selecione um atendimento para começar.</p></div>
-        </section>
+        <section className="chat blank"><div className="empty"><Icon name="chat" size={40} /><p>Escolha uma conversa ou clique em “Atender o próximo”.</p></div></section>
       )}
-      {ticketId && showInfo && <InfoPanel key={`i${ticketId}`} ticketId={ticketId} />}
+      {ticketId && showInfo && <InfoPanel key={`i${ticketId}`} ticketId={ticketId} onClose={() => setShowInfo(false)} />}
 
       {showFilters && <FiltersModal value={filters} onClose={() => setShowFilters(false)} onApply={f => { setFilters(f); setShowFilters(false); }} />}
-      {showNew && <NewTicketModal onClose={() => setShowNew(false)} onCreated={t => { setShowNew(false); setTab('inbox'); setSub('open'); nav(`/tickets/${t.id}`); }} />}
+      {showNew && <NewTicketModal onClose={() => setShowNew(false)} onCreated={t => { setShowNew(false); nav(`/tickets/${t.id}`); }} />}
     </div>
+  );
+}
+
+function Row({ t, active, sla, urgent, showOwner, onOpen }: { t: Ticket; active: boolean; sla: number; urgent: boolean; showOwner: boolean; onOpen: () => void }) {
+  const min = minutesSince(t.waiting_since);
+  const [n, unit] = waitParts(min);
+  const level = min >= sla ? 'late' : min >= sla / 2 ? 'soon' : '';
+  const about = t.collected.map(c => c.value).join(', ') || t.last_message || 'Sem mensagens';
+  const small = [t.queue?.name, showOwner && (t.user?.name ?? 'sem responsável'), !urgent && t.status === 'closed' && 'resolvida', t.snooze_until && `volta ${fmtTime(t.snooze_until)}`].filter(Boolean).join(', ');
+  return (
+    <button className={`qrow${active ? ' active' : ''}`} aria-current={active || undefined} onClick={onOpen}>
+      {urgent ? <span className={`wait ${level}`}><b>{n}</b>{unit}</span> : <Avatar name={t.contact.name} url={t.contact.avatar_url} size={44} />}
+      <span className="grow">
+        <span className="qname"><b>{t.contact.name}</b>{!urgent && <small>{fmtTime(t.last_message_at)}</small>}</span>
+        <span className="qabout">{urgent ? about : t.last_message || about}</span>
+        {(small || t.tags.length > 0) && <span className="qmeta">{small}{t.tags.slice(0, 2).map(g => <i key={g.id} style={{ background: g.color }}>{g.name}</i>)}</span>}
+      </span>
+      {t.unread_count > 0 && <span className="badge" aria-label={`${t.unread_count} não lidas`}>{t.unread_count}</span>}
+    </button>
   );
 }
 
@@ -247,17 +242,17 @@ function NewTicketModal({ onClose, onCreated }: { onClose: () => void; onCreated
     try { const c = await api('/contacts', { body: { name, number } }); await start(c.id); } catch (e: any) { setErr(e.message); }
   };
   return (
-    <Modal title="Novo atendimento" onClose={onClose}>
+    <Modal title="Começar uma conversa" onClose={onClose}>
       <div className="field"><label>Buscar contato</label><input className="input" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Nome ou número" /></div>
       <div className="card" style={{ maxHeight: 220, overflow: 'auto', boxShadow: 'none' }}>
         {rows.map(c => (
-          <div key={c.id} className="titem" onClick={() => start(c.id)}>
-            <Avatar name={c.name} size={30} /><div className="grow"><div className="name">{c.name}</div><div className="small muted">{c.number}</div></div>
-          </div>
+          <button key={c.id} className="qrow" onClick={() => start(c.id)}>
+            <Avatar name={c.name} size={36} /><span className="grow"><span className="qname"><b>{c.name}</b></span><span className="qabout">{c.number}</span></span>
+          </button>
         ))}
         {rows.length === 0 && <div className="empty small">Nenhum contato encontrado.</div>}
       </div>
-      <h3 className="small muted" style={{ marginTop: 16 }}>OU CADASTRE UM NOVO</h3>
+      <h3 style={{ marginTop: 16 }}>Ou cadastre um contato novo</h3>
       <div className="row">
         <input className="input" placeholder="Nome" value={name} onChange={e => setName(e.target.value)} />
         <input className="input" placeholder="Número com DDD (ex. 5585999999999)" value={number} onChange={e => setNumber(e.target.value)} />
@@ -267,5 +262,3 @@ function NewTicketModal({ onClose, onCreated }: { onClose: () => void; onCreated
     </Modal>
   );
 }
-
-export type { Status };
