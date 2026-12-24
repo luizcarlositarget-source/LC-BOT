@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './auth';
 import { loadBrand } from './brand';
 import { applyTheme, initialTheme } from './theme';
+import '@fontsource-variable/onest';
 import './styles.css';
 
 applyTheme(initialTheme());

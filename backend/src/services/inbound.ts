@@ -1,5 +1,6 @@
 import { one, query } from '../lib/db';
 import { getSettings } from '../lib/settings';
+import { BotQueue, BotTexts, botTurn } from './bot';
 import {
   autoAssign, emitTicket, findOrCreateContact, findOrCreateTicket, lastClosedAwaitingRating,
   saveMessage, sendBotMessage,
@@ -26,12 +27,18 @@ export function isWithinBusinessHours(s: Record<string, string>, now = new Date(
   return hm >= toMin(s.businessHoursStart || '00:00') && hm < toMin(s.businessHoursEnd || '23:59');
 }
 
-export function buildMenu(greeting: string, queues: { name: string }[]) {
-  return `${greeting}\n\n${queues.map((q, i) => `${i + 1} - ${q.name}`).join('\n')}`;
+// Mensagens seguidas do mesmo contato são tratadas uma de cada vez, para o robô não pular nem repetir pergunta
+const chain = new Map<string, Promise<unknown>>();
+export function handleIncoming(m: Incoming) {
+  const run = (chain.get(m.number) ?? Promise.resolve()).catch(() => undefined).then(() => processIncoming(m));
+  chain.set(m.number, run);
+  const clear = () => { if (chain.get(m.number) === run) chain.delete(m.number); };
+  run.then(clear, clear);
+  return run;
 }
 
 /** Processa uma mensagem recebida do cliente (WhatsApp real ou simulador). */
-export async function handleIncoming(m: Incoming) {
+async function processIncoming(m: Incoming) {
   const isGroup = !!m.isGroup;
   const contact = await findOrCreateContact(m.number, m.name, isGroup);
   const s = await getSettings();
@@ -56,7 +63,7 @@ export async function handleIncoming(m: Incoming) {
   await saveMessage({ ticketId: ticket.id, body, sender: 'contact', fromMe: false, mediaUrl: m.mediaUrl, mediaType: m.mediaType, waId: m.waId });
 
   if (ticket.status === 'paused') {
-    await query(`UPDATE tickets SET status='open' WHERE id=$1`, [ticket.id]);
+    await query(`UPDATE tickets SET status=CASE WHEN user_id IS NULL THEN 'pending' ELSE 'open' END, snooze_until=NULL WHERE id=$1`, [ticket.id]);
   }
 
   if (created && !isGroup && !isWithinBusinessHours(s)) {
@@ -64,21 +71,15 @@ export async function handleIncoming(m: Incoming) {
   }
 
   if (ticket.status === 'bot') {
-    const queues = await query('SELECT id, name FROM queues ORDER BY bot_order ASC, id ASC');
-    const choice = Number(text);
-    if (!created && Number.isInteger(choice) && choice >= 1 && choice <= queues.length) {
-      const q = queues[choice - 1];
-      await query(`UPDATE tickets SET queue_id=$1, status='pending' WHERE id=$2`, [q.id, ticket.id]);
-      await sendBotMessage(ticket.id, s.transferMessage);
-      await autoAssign(ticket.id);
-    } else if (queues.length === 1 && created) {
-      // Um único setor: não precisa de menu
-      await query(`UPDATE tickets SET queue_id=$1, status='pending' WHERE id=$2`, [queues[0].id, ticket.id]);
-      await autoAssign(ticket.id);
-    } else {
-      if (!created) await sendBotMessage(ticket.id, s.invalidOption);
-      await sendBotMessage(ticket.id, buildMenu(s.greeting, queues));
-    }
+    const queues = await query<BotQueue>('SELECT id, name, questions FROM queues ORDER BY bot_order ASC, id ASC');
+    const turn = queues.length
+      ? botTurn({ state: { queueId: ticket.queue_id, collected: ticket.collected }, text, hasMedia: !!m.mediaUrl, first: created }, queues, s as unknown as BotTexts)
+      : { messages: [], state: { queueId: null, collected: [] }, done: true };
+    // Grava antes de enviar: se o WhatsApp falhar no envio, a resposta do cliente não se perde
+    await query(`UPDATE tickets SET queue_id=$2, collected=$3 WHERE id=$1`, [ticket.id, turn.state.queueId, JSON.stringify(turn.state.collected)]);
+    if (turn.done) await query(`UPDATE tickets SET status='pending', waiting_since=now(), queued_at=now() WHERE id=$1`, [ticket.id]);
+    for (const msg of turn.messages) await sendBotMessage(ticket.id, msg);
+    if (turn.done) await autoAssign(ticket.id);
   }
 
   const fresh = await emitTicket(ticket.id);

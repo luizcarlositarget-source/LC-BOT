@@ -74,12 +74,12 @@ export default function Branding() {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Personalização</h1><button className="btn primary" disabled={busy} onClick={save}>Salvar</button></div>
+      <div className="page-head"><h1>Marca da empresa</h1><button className="btn primary" disabled={busy} onClick={save}>Salvar</button></div>
       {err && <div className="error" role="alert">{err}</div>}
       {msg && <div className="small" role="status" style={{ marginBottom: 12 }}>{msg}</div>}
       <div className="grid2">
         <div className="card" style={{ padding: 16 }}>
-          <h3 style={{ marginTop: 0 }}>Marca da empresa</h3>
+          <h3 style={{ marginTop: 0 }}>Nome, logo e cores</h3>
           <div className="field"><label htmlFor="companyName">Nome da empresa</label><input id="companyName" className="input" maxLength={60} value={b.companyName || ''} onChange={e => change({ companyName: e.target.value || null })} placeholder="Aparece abaixo de LC BOT" /></div>
           {imageField('logo', 'Logo', 'Aparece na tela de login. PNG, JPG, WebP ou SVG de até 500 KB.')}
           {imageField('symbol', 'Símbolo', 'Imagem quadrada para o menu e a aba do navegador.')}

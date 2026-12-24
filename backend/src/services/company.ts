@@ -3,6 +3,7 @@ import path from 'path';
 import { z } from 'zod';
 import { one, pool, query } from '../lib/db';
 import { HttpError } from '../lib/http';
+import { questionSchema } from './bot';
 
 const MAX_IMAGE = 500 * 1024;
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida');
@@ -25,7 +26,7 @@ export const packSchema = z.object({
   versao: z.literal(1),
   marca: brandingSchema,
   configuracoes: z.record(z.string()).default({}),
-  setores: z.array(z.object({ name: z.string().trim().min(1), color })).default([]),
+  setores: z.array(z.object({ name: z.string().trim().min(1), color, questions: z.array(questionSchema).max(10).optional() })).default([]),
   tags: z.array(z.object({ name: z.string().trim().min(1), color })).default([]),
   respostas: z.array(z.object({
     shortcut: z.string().trim().min(1), content: z.string().min(1), setor: z.string().nullish(),
@@ -63,7 +64,7 @@ export async function exportPack(): Promise<CompanyPack> {
     versao: 1,
     marca: await getBranding(),
     configuracoes: Object.fromEntries(settings.map(s => [s.key, s.value])),
-    setores: await query('SELECT name, color FROM queues ORDER BY bot_order, id'),
+    setores: await query('SELECT name, color, questions FROM queues ORDER BY bot_order, id'),
     tags: await query('SELECT name, color FROM tags ORDER BY id'),
     respostas: await query('SELECT qr.shortcut, qr.content, q.name AS setor FROM quick_replies qr LEFT JOIN queues q ON q.id=qr.queue_id ORDER BY qr.id'),
   };
@@ -81,8 +82,8 @@ export async function applyPack(p: CompanyPack) {
     // Só chaves que o sistema conhece
     for (const [k, v] of Object.entries(p.configuracoes)) await db.query('UPDATE settings SET value=$2 WHERE key=$1', [k, v]);
     for (const [i, s] of p.setores.entries()) {
-      const u = await db.query('UPDATE queues SET color=$2, bot_order=$3 WHERE name=$1', [s.name, s.color, i + 1]);
-      if (!u.rowCount) await db.query('INSERT INTO queues(name, color, bot_order) VALUES ($1,$2,$3)', [s.name, s.color, i + 1]);
+      const u = await db.query('UPDATE queues SET color=$2, bot_order=$3, questions=COALESCE($4, questions) WHERE name=$1', [s.name, s.color, i + 1, s.questions ? JSON.stringify(s.questions) : null]);
+      if (!u.rowCount) await db.query('INSERT INTO queues(name, color, bot_order, questions) VALUES ($1,$2,$3,$4)', [s.name, s.color, i + 1, JSON.stringify(s.questions ?? [])]);
     }
     for (const t of p.tags) await db.query('INSERT INTO tags(name, color) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET color=$2', [t.name, t.color]);
     for (const r of p.respostas) {

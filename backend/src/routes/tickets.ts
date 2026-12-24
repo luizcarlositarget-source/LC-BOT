@@ -22,6 +22,7 @@ const bool = (v: unknown) => v === 'true' || v === '1';
 r.get('/', wrap(async (req, res) => {
   const q = req.query;
   res.json(await T.listTickets(req.user!, {
+    view: q.view as T.View | undefined,
     status: q.status ? (String(q.status).split(',') as T.TicketStatus[]) : undefined,
     queueIds: ids(q.queueIds), userIds: ids(q.userIds), tagIds: ids(q.tagIds), whatsappIds: ids(q.whatsappIds),
     from: q.from as string | undefined, to: q.to as string | undefined, search: q.search as string | undefined,
@@ -32,11 +33,15 @@ r.get('/', wrap(async (req, res) => {
   }));
 }));
 
-r.get('/counts', wrap(async (req, res) => res.json(await T.countByStatus(req.user!, bool(req.query.showAll)))));
+r.get('/counts', wrap(async (req, res) => res.json(await T.countByView(req.user!, bool(req.query.showAll)))));
+
+r.post('/next', wrap(async (req, res) => res.json(await T.nextTicket(req.user!, Number(req.body?.exceptId) || null))));
 
 r.get('/:id', wrap(async (req, res) => res.json(await T.getTicket(Number(req.params.id)))));
 
 r.get('/:id/messages', wrap(async (req, res) => res.json(await T.listMessages(Number(req.params.id), bool(req.query.history)))));
+
+r.get('/:id/suggestions', wrap(async (req, res) => res.json(await T.suggestionsFor(Number(req.params.id)))));
 
 r.post('/:id/messages', upload.single('file'), wrap(async (req, res) => {
   const body = String(req.body?.body || '');
@@ -52,7 +57,7 @@ r.post('/:id/notes', wrap(async (req, res) => {
 }));
 
 r.post('/:id/accept', wrap(async (req, res) => res.json(await T.acceptTicket(Number(req.params.id), req.user!))));
-r.post('/:id/pause', wrap(async (req, res) => res.json(await T.pauseTicket(Number(req.params.id)))));
+r.post('/:id/snooze', wrap(async (req, res) => res.json(await T.snoozeTicket(Number(req.params.id), req.body?.until || null))));
 r.post('/:id/close', wrap(async (req, res) => res.json(await T.closeTicket(Number(req.params.id), { silent: !!req.body?.silent }))));
 r.post('/:id/reopen', wrap(async (req, res) => res.json(await T.reopenTicket(Number(req.params.id), req.user!))));
 r.post('/:id/read', wrap(async (req, res) => res.json(await T.markRead(Number(req.params.id)))));

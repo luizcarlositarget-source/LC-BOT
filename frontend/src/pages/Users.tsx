@@ -26,7 +26,7 @@ export default function Users() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Usuários</h1>
+        <h1>Equipe</h1>
         <button className="btn primary" onClick={() => setEdit({ name: '', email: '', role: 'agent', queue_ids: [] })}><Icon name="plus" size={14} /> Novo usuário</button>
       </div>
       <div className="card">

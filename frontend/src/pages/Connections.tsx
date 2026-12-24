@@ -66,7 +66,7 @@ export default function Connections() {
       )}
       {current && (
         <Modal title={`Conectar ${current.name}`} onClose={() => setQr(null)} actions={<button className="btn" onClick={() => setQr(null)}>Fechar</button>}>
-          {current.status === 'connected' ? <div className="empty">✅ Conectado como +{current.number}</div>
+          {current.status === 'connected' ? <div className="empty">Conectado como +{current.number}</div>
             : current.qrcode ? (
               <div style={{ textAlign: 'center' }}>
                 <img src={current.qrcode} alt="QR code" style={{ width: 260, height: 260, background: '#fff', padding: 8, borderRadius: 8 }} />

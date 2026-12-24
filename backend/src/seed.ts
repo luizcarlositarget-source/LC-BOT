@@ -19,7 +19,10 @@ async function seed() {
     console.log(`admin criado: ${email} / ${password} (troque a senha depois)`);
   }
   if (!(await one('SELECT id FROM queues LIMIT 1'))) {
-    await query(`INSERT INTO queues(name, color, bot_order) VALUES ('Suporte', '#0f766e', 1), ('Financeiro', '#b45309', 2), ('Comercial', '#4f46e5', 3)`);
+const q = (text: string) => JSON.stringify([{ label: 'Assunto', text }]);
+    await query(`INSERT INTO queues(name, color, bot_order, questions) VALUES
+      ('Suporte', '#0e7490', 1, $1), ('Financeiro', '#b45309', 2, $1), ('Comercial', '#3b1fa3', 3, $2)`,
+    [q('Conte em poucas palavras o que aconteceu.'), q('O que você gostaria de saber?')]);
   }
   if (!(await one('SELECT id FROM tags LIMIT 1'))) {
     await query(`INSERT INTO tags(name, color) VALUES ('Cliente novo', '#f59e0b'), ('Urgente', '#dc2626'), ('VIP', '#16a34a')`);

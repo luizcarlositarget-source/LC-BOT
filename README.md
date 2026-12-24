@@ -1,28 +1,24 @@
 # LC BOT
 
-Central de atendimento por WhatsApp com vários atendentes: tickets, setores, bot de entrada, respostas rápidas, tags, notas internas, avaliação do atendimento e painel de métricas.
+Central de atendimento por WhatsApp em que o robô recolhe as informações, a fila mostra quem atender primeiro e cada empresa tem a sua marca.
 
 ## Funcionalidades
 
-- **Atendimentos**: abas Entrada (Atendendo, Aguardando, No bot, Grupos), Pausados, Resolvidos e Busca. Aceitar, transferir (setor e/ou atendente), pausar, resolver e reabrir.
-- **Chat em tempo real** com texto, imagem, vídeo, áudio e documentos, confirmação de entrega e histórico completo do contato.
-- **Notas internas** dentro da conversa, que o cliente não vê.
-- **Respostas rápidas**: digite `/` no chat. Importar e exportar.
-- **Bot de entrada** com menu numerado pelos setores, configurável em Configurações.
-- **Filtros** por setor, atendente, tag, conexão, período, não lidas e não respondidas.
-- **Alerta de SLA** quando o cliente fica sem resposta além do limite.
-- **Distribuição automática** para o atendente online com menos atendimentos (opcional).
-- **Avaliação de 1 a 5** ao resolver e **encerramento por inatividade**.
-- **Horário de atendimento** com mensagem automática fora do expediente.
-- **Painel** com volume, tempo de 1ª resposta, duração média, nota média e ranking por atendente.
-- **Contatos** com tags e exportação CSV, **Tags**, **Setores**, **Usuários** (administrador, supervisor, atendente), **Conexões** por QR code e **Chat interno** da equipe.
-- Tema claro e escuro, layout adaptado para celular.
+- **Conversas**: uma fila única, em ordem de espera. "Atender o próximo" entrega uma conversa diferente para cada pessoa. O que não pede ação (com o robô, esperando o cliente, para lembrar depois, grupos) fica à parte.
+- **O que já sabemos**: ao lado da conversa, as respostas que o cliente deu ao robô, tags, notas da equipe e conversas anteriores.
+- **Robô**: monte as falas em cartões, com perguntas por setor, e teste antes de publicar. O cliente escolhe pelo número ou pelo nome do setor.
+- **Sugestões de resposta**: escolhidas entre as respostas rápidas pelas palavras do cliente. Não usa IA nem serviço pago. Digite `/` para ver todas.
+- **Lembrar depois**: a conversa sai da fila e volta na hora marcada ou quando o cliente escrever.
+- **Ao vivo**: quem está esperando, tempo até a primeira resposta por setor, carga de cada pessoa e sugestão para redistribuir. Em **Relatório**, os números por período.
+- **Ctrl K**: buscar pessoas e conversas ou ir para qualquer função.
+- **Ajustes**: respostas rápidas, tags, WhatsApp por QR code, equipe e permissões, marca da empresa, horário, avaliação de 1 a 5 e encerramento quando o cliente para de responder.
+- Tema claro e escuro; funciona no computador e no celular.
 
 ## Uma versão para cada empresa
 
 O produto é o LC BOT; cada cliente tem a sua instalação, com nome da empresa, logo, cores, textos do bot, setores, tags e respostas rápidas próprios. O código é o mesmo para todos.
 
-- **Pela tela**: entre como administrador em **Personalização**, mude nome, logo e cores e clique em **Salvar**. Textos, setores e respostas ficam nas telas de sempre.
+- **Pela tela**: entre como administrador em **Ajustes > Marca da empresa**, mude nome, logo e cores e clique em **Salvar**. As falas e os setores ficam em **Robô**.
 - **Por arquivo**: **Baixar personalização** gera um `.json` com tudo isso (sem conversas, contatos nem usuários). **Carregar arquivo** aplica em outra instalação.
 - **Já na instalação**: guarde o arquivo em `backend/empresas/nome.json` e defina `EMPRESA=nome` no `.env` antes de rodar o seed pela primeira vez. Exemplo pronto: `EMPRESA=itarget`.
 
@@ -69,7 +65,7 @@ docker compose up -d --build
 docker compose exec app node dist/seed.js   # só na primeira vez; troque a senha do admin depois
 ```
 
-O sistema fica na porta 3001. Coloque um proxy com HTTPS na frente (Caddy ou Nginx) apontando o domínio para essa porta. Depois, em **Conexões**, crie a conexão e leia o QR code com o WhatsApp do celular.
+O sistema fica na porta 3001. Coloque um proxy com HTTPS na frente (Caddy ou Nginx) apontando o domínio para essa porta. Depois, em **Ajustes > WhatsApp**, crie a conexão e leia o QR code com o WhatsApp do celular.
 
 As sessões do WhatsApp e os arquivos recebidos ficam no volume `appdata`; o banco fica em `pgdata`.
 

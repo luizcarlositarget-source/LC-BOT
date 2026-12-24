@@ -23,22 +23,20 @@ export function ensureContrast(color: string, against: string, toward: string, m
   return toward;
 }
 
-const DARK_SURFACE = '#142023';
+const DARK_SURFACE = '#111c27';
 
 export function brandVars(primary: string, accent: string) {
-  const main = ensureContrast(primary, '#ffffff', '#000000', 4.5);
-  const bright = ensureContrast(accent, DARK_SURFACE, '#ffffff', 4.5);
-  const sidebar = ensureContrast(primary, '#ffffff', '#000000', 9);
+  const main = ensureContrast(primary, '#ffffff', '#000000', 7);
+  const bright = ensureContrast(accent, DARK_SURFACE, '#ffffff', 5);
+  const onAccent = ensureContrast(primary, accent, contrast('#000000', accent) > contrast('#ffffff', accent) ? '#000000' : '#ffffff', 4.5);
   return {
     light: {
-      '--primary': main, '--primary-text': '#ffffff', '--primary-soft': mix(accent, '#ffffff', 0.88),
-      '--bubble-out': mix(accent, '#ffffff', 0.83), '--chat-bg': mix(primary, '#ffffff', 0.93),
-      '--sidebar': sidebar, '--sidebar-text': mix(primary, '#ffffff', 0.82), '--brand-accent': accent, '--login-from': mix(accent, primary, 0.35),
+      '--bar': main, '--primary': main, '--primary-text': '#ffffff', '--soft': mix(accent, '#ffffff', 0.88),
+      '--out': main, '--brand': accent, '--on-brand': onAccent,
     },
     dark: {
-      '--primary': bright, '--primary-text': ensureContrast(primary, bright, '#000000', 4.5), '--primary-soft': mix(accent, DARK_SURFACE, 0.75),
-      '--bubble-out': mix(accent, DARK_SURFACE, 0.68),
-      '--sidebar': mix(sidebar, '#000000', 0.6), '--sidebar-text': mix(primary, '#ffffff', 0.7), '--brand-accent': accent, '--login-from': mix(accent, '#000000', 0.55),
+      '--bar': mix(main, '#000000', 0.35), '--primary': bright, '--primary-text': ensureContrast(primary, bright, '#000000', 5), '--soft': mix(accent, DARK_SURFACE, 0.86),
+      '--out': ensureContrast(mix(primary, '#ffffff', 0.12), '#ffffff', '#000000', 5), '--brand': accent, '--on-brand': onAccent,
     },
   };
 }

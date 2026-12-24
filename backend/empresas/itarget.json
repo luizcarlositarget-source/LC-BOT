@@ -9,9 +9,9 @@
     "symbol": "data:image/png;base64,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"
   },
   "configuracoes": {
-    "greeting": "Olá! Você está falando com a Itarget Tecnologia.\n\nPara começar, digite o número do setor desejado:",
-    "transferMessage": "Certo! Já estamos encaminhando você para a nossa equipe.\n\nPara agilizar, escreva seu nome, a entidade ou evento e como podemos ajudar.",
-    "invalidOption": "Não entendi a sua resposta. Por favor, digite apenas o número da opção.",
+    "greeting": "Olá! Você está falando com a Itarget Tecnologia.\n\nComo podemos ajudar? Responda com o número ou o nome do setor:",
+    "transferMessage": "Pronto! Já passei tudo para a nossa equipe. Em breve alguém fala com você por aqui.",
+    "invalidOption": "Não entendi a sua resposta. Responda com o número ou o nome do setor:",
     "inactivityMessage": "Este atendimento foi finalizado por falta de atividade. Se ainda precisar da Itarget, é só mandar uma nova mensagem!",
     "ratingMessage": "Seu atendimento com a Itarget foi finalizado. Como você avalia? Responda com uma nota de 1 (ruim) a 5 (ótimo).",
     "ratingThanks": "Obrigado pela avaliação! Ela ajuda a Itarget a melhorar o atendimento.",
@@ -20,15 +20,49 @@
   "setores": [
     {
       "name": "Suporte",
-      "color": "#008dab"
+      "color": "#008dab",
+      "questions": [
+        {
+          "label": "Entidade ou evento",
+          "text": "Qual é a entidade ou o evento?"
+        },
+        {
+          "label": "Problema",
+          "text": "O que aconteceu? Se puder, mande um print da tela."
+        }
+      ]
     },
     {
       "name": "Financeiro",
-      "color": "#b45309"
+      "color": "#b45309",
+      "questions": [
+        {
+          "label": "Assunto",
+          "text": "É sobre anuidade ou inscrição?"
+        },
+        {
+          "label": "Entidade ou evento",
+          "text": "Qual é a entidade ou o evento?"
+        },
+        {
+          "label": "Pagamento",
+          "text": "Se já pagou, envie o comprovante. Se ainda não, escreva \"não paguei\"."
+        }
+      ]
     },
     {
       "name": "Comercial",
-      "color": "#13314b"
+      "color": "#13314b",
+      "questions": [
+        {
+          "label": "Organização",
+          "text": "Qual é a sua organização?"
+        },
+        {
+          "label": "E-mail",
+          "text": "Qual é o melhor e-mail para contato?"
+        }
+      ]
     }
   ],
   "tags": [
